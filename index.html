@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Mood Tracker + Fitbit</title>
+  <style>
+    body { font-family: sans-serif; max-width: 600px; margin: 2em auto; line-height: 1.4; }
+    h1 { margin-bottom: 0.5em; }
+    label { display: block; margin: 0.5em 0; }
+    form { margin-bottom: 2em; }
+    #stats span { display: inline-block; min-width: 120px; }
+    ul { padding-left: 1.2em; }
+  </style>
+</head>
+<body>
+  <h1>Mood Tracker + Fitbit</h1>
+
+  <!-- 1) TODAY'S STATS -->
+  <section id="stats">
+    <h2>Today's Fitbit Summary</h2>
+    <div><span>Profile:</span> <span id="profile">Loading…</span></div>
+    <div><span>Steps:</span> <span id="steps">—</span></div>
+    <div><span>Calories:</span> <span id="calories">—</span></div>
+    <div><span>Minutes Asleep:</span> <span id="minutesAsleep">—</span></div>
+    <div><span>Sleep Eff’ncy:</span> <span id="efficiency">—</span></div>
+    <div><span>HR Zones:</span> <span id="zones">—</span></div>
+  </section>
+
+  <hr>
+
+  <!-- 2) MOOD FORM -->
+  <form id="moodForm">
+    <h2>Log Your Mood</h2>
+    <label>
+      Rating (1–5):
+      <input type="number" id="rating" name="rating" min="1" max="5" required>
+    </label>
+    <label>
+      Notes:
+      <input type="text" id="notes" name="notes">
+    </label>
+    <button type="submit">Save Mood</button>
+  </form>
+
+  <hr>
+
+  <!-- 3) PAST MOODS -->
+  <section>
+    <h2>Past Moods</h2>
+    <ul id="pastMoods"></ul>
+  </section>
+
+  <script>
+    // Fetch & render today’s Fitbit data
+    async function fetchStats() {
+      try {
+        const res = await fetch('/all');
+        if (!res.ok) throw new Error(res.statusText);
+        const { profile, activities, sleep, heartrate } = await res.json();
+
+        document.getElementById('profile').textContent =
+          `${profile.user.fullName} (${profile.user.age} yrs, ${profile.user.gender})`;
+        document.getElementById('steps').textContent = activities.summary.steps;
+        document.getElementById('calories').textContent = activities.summary.caloriesOut;
+        document.getElementById('minutesAsleep').textContent = sleep.totalMinutesAsleep;
+        document.getElementById('efficiency').textContent = sleep.efficiency;
+        document.getElementById('zones').textContent =
+          heartrate.zones.map(z=>`${z.name}: ${z.minutes}m`).join(', ');
+      } catch (err) {
+        console.error('Stats error:', err);
+      }
+    }
+
+    // Load all saved moods
+    async function loadMoods() {
+      try {
+        const res = await fetch('/db/moods');
+        if (!res.ok) throw new Error(res.statusText);
+        const moods = await res.json();
+        const ul = document.getElementById('pastMoods');
+        ul.innerHTML = '';
+        moods.forEach(addMoodToList);
+      } catch (err) {
+        console.error('Load moods error:', err);
+      }
+    }
+
+    // Render one mood entry
+    function addMoodToList(m) {
+      const li = document.createElement('li');
+      li.textContent =
+        `${m.date} — Rating: ${m.rating}` +
+        (m.notes ? ` (“${m.notes}”)` : '') +
+        ` — Steps: ${m.fitbitData.steps}, ` +
+        `Cal: ${m.fitbitData.calories}, ` +
+        `Dist: ${m.fitbitData.distance}`;
+      document.getElementById('pastMoods').append(li);
+    }
+
+    // Handle form submission
+    document.getElementById('moodForm')
+      .addEventListener('submit', async e => {
+        e.preventDefault();
+        const rating = +document.getElementById('rating').value;
+        const notes  = document.getElementById('notes').value;
+        try {
+          const res = await fetch('/mood', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ rating, notes })
+          });
+          if (!res.ok) throw new Error(res.statusText);
+          const saved = await res.json();
+          addMoodToList(saved);
+          e.target.reset();
+        } catch (err) {
+          console.error('Save mood error:', err);
+          alert('Failed to save mood.');
+        }
+      });
+
+    // On page load…
+    window.addEventListener('DOMContentLoaded', () => {
+      fetchStats();
+      loadMoods();
+    });
+  </script>
+</body>
+</html>
